@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: civic-platform
+  labels:
+    app: web
+    tier: frontend
+    app.kubernetes.io/part-of: civic-ai
+    app.kubernetes.io/component: web
+    app.kubernetes.io/managed-by: kubectl
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      protocol: TCP
+  selector:
+    app: web

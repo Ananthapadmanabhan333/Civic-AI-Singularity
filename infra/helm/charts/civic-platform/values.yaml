@@ -1,0 +1,390 @@
+# ── Global Settings ──────────────────────────────────────────────
+global:
+  environment: production
+  releaseName: civic-platform
+  imageRegistry: civicacr.azurecr.io
+  imagePullPolicy: Always
+  imagePullSecrets: []
+  dnsDomain: civic-platform.svc.cluster.local
+
+# ── Image Defaults ──────────────────────────────────────────────
+image:
+  repository: civicacr.azurecr.io
+  pullPolicy: Always
+  tag: latest
+
+# ── Service Account ─────────────────────────────────────────────
+serviceAccount:
+  create: true
+  name: civic-service
+  annotations: {}
+
+# ── Ingress ─────────────────────────────────────────────────────
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+  hosts:
+    - host: api.civic-ai.io
+      paths:
+        - path: /
+          pathType: Prefix
+          service: api-gateway
+          port: 8000
+    - host: app.civic-ai.io
+      paths:
+        - path: /
+          pathType: Prefix
+          service: web
+          port: 3000
+  tls:
+    - secretName: civic-platform-tls
+      hosts:
+        - api.civic-ai.io
+        - app.civic-ai.io
+
+# ── API Gateway ─────────────────────────────────────────────────
+apiGateway:
+  enabled: true
+  name: api-gateway
+  image:
+    repository: api-gateway
+    tag: latest
+  replicas: 3
+  port: 8000
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2
+      memory: 4Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 75
+  probes:
+    liveness:
+      path: /health
+      initialDelaySeconds: 30
+      periodSeconds: 15
+    readiness:
+      path: /ready
+      initialDelaySeconds: 10
+      periodSeconds: 10
+    startup:
+      path: /startup
+      initialDelaySeconds: 5
+      periodSeconds: 5
+      failureThreshold: 30
+
+# ── Web Frontend ────────────────────────────────────────────────
+web:
+  enabled: true
+  name: web
+  image:
+    repository: web
+    tag: latest
+  replicas: 5
+  port: 3000
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 1
+      memory: 2Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 5
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 75
+
+# ── Microservices ───────────────────────────────────────────────
+microservices:
+  infrastructure-service:
+    enabled: true
+    port: 8001
+    replicas: 3
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: 1
+        memory: 2Gi
+  transportation-service:
+    enabled: true
+    port: 8002
+    replicas: 3
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: 1
+        memory: 2Gi
+  environment-service:
+    enabled: true
+    port: 8003
+    replicas: 3
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: 1
+        memory: 2Gi
+  governance-service:
+    enabled: true
+    port: 8004
+    replicas: 3
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: 1
+        memory: 2Gi
+  analytics-service:
+    enabled: true
+    port: 8005
+    replicas: 3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2
+        memory: 4Gi
+  digital-twin-service:
+    enabled: true
+    port: 8006
+    replicas: 3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2
+        memory: 4Gi
+  emergency-service:
+    enabled: true
+    port: 8007
+    replicas: 3
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: 1
+        memory: 2Gi
+  cognition-service:
+    enabled: true
+    port: 8010
+    replicas: 2
+    resources:
+      requests:
+        cpu: 1
+        memory: 4Gi
+      limits:
+        cpu: 4
+        memory: 16Gi
+  agent-service:
+    enabled: true
+    port: 8011
+    replicas: 3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2
+        memory: 4Gi
+  prediction-service:
+    enabled: true
+    port: 8012
+    replicas: 3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2
+        memory: 4Gi
+  rl-service:
+    enabled: true
+    port: 8013
+    replicas: 2
+    resources:
+      requests:
+        cpu: 1
+        memory: 4Gi
+      limits:
+        cpu: 4
+        memory: 16Gi
+  iot-ingestion:
+    enabled: true
+    port: 8020
+    replicas: 3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2
+        memory: 4Gi
+  edge-runtime:
+    enabled: true
+    port: 8021
+    replicas: 3
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: 1
+        memory: 2Gi
+
+# ── Infrastructure Dependencies ─────────────────────────────────
+postgresql:
+  enabled: true
+  auth:
+    username: civic
+    database: civic_platform
+  primary:
+    persistence:
+      enabled: true
+      size: 100Gi
+    resources:
+      requests:
+        cpu: 1
+        memory: 2Gi
+      limits:
+        cpu: 4
+        memory: 8Gi
+
+redis:
+  enabled: true
+  auth:
+    enabled: true
+    sentinel: false
+  architecture: standalone
+  master:
+    persistence:
+      enabled: true
+      size: 20Gi
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2
+        memory: 4Gi
+
+kafka:
+  enabled: true
+  persistence:
+    enabled: true
+    size: 50Gi
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2
+      memory: 4Gi
+  zookeeper:
+    enabled: true
+    persistence:
+      enabled: true
+      size: 20Gi
+
+# ── Monitoring ──────────────────────────────────────────────────
+prometheus:
+  enabled: true
+  alertmanager:
+    enabled: true
+  kube-state-metrics:
+    enabled: true
+  prometheus-node-exporter:
+    enabled: true
+  prometheus-pushgateway:
+    enabled: false
+  server:
+    retention: 30d
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        cpu: 2
+        memory: 8Gi
+
+grafana:
+  enabled: true
+  adminPassword: admin
+  persistence:
+    enabled: true
+    size: 10Gi
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: civic
+          orgId: 1
+          folder: civic
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/civic
+  dashboardsConfigMaps:
+    civic: civic-grafana-dashboards
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          url: http://prometheus-server:9090
+          access: proxy
+          isDefault: true
+        - name: Loki
+          type: loki
+          url: http://loki:3100
+          access: proxy
+
+loki:
+  enabled: true
+  persistence:
+    enabled: true
+    size: 50Gi
+  config:
+    auth_enabled: false
+
+# ── Config ──────────────────────────────────────────────────────
+config:
+  logLevel: info
+  logFormat: json
+  metricsEnabled: true
+  tracingEnabled: true
+  tracingSamplingRate: 0.1
+  corsOrigins: "*"
+  rateLimitPerMinute: 1000
+  maxRequestSizeMB: 10
+  featureFlags:
+    anomalyDetection: true
+    digitalTwin: true
+    predictiveMaintenance: true
+    automatedEmergencyResponse: true
+    rlTraffic: true
+    agentSimulation: true
+    citizenPortal: true

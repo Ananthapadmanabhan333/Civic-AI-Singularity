@@ -1,0 +1,293 @@
+{
+  "policy_name": "CIVIC-AI Singularity National IAM Policy",
+  "policy_version": "1.0.0",
+  "classification": "NATIONAL-CRITICAL",
+  "description": "Identity and Access Management policy governing all roles, permissions, and access controls for the CIVIC-AI Singularity platform across all sectors and jurisdictions.",
+  "role_hierarchy": {
+    "administrator": {
+      "level": 7,
+      "parent": null,
+      "description": "Full system control, platform configuration, global policy management"
+    },
+    "auditor": {
+      "level": 6,
+      "parent": "administrator",
+      "description": "Read-only access to all data, audit logs, compliance reporting"
+    },
+    "emergency_responder": {
+      "level": 5,
+      "parent": "administrator",
+      "description": "Emergency override capabilities, crisis management, system isolation"
+    },
+    "system_agent": {
+      "level": 4,
+      "parent": "emergency_responder",
+      "description": "AI agent automated actions, autonomous decision execution"
+    },
+    "operator": {
+      "level": 3,
+      "parent": "system_agent",
+      "description": "Daily operations, monitoring, incident response"
+    },
+    "analyst": {
+      "level": 2,
+      "parent": "operator",
+      "description": "Data query, report generation, trend analysis"
+    },
+    "citizen": {
+      "level": 1,
+      "parent": "analyst",
+      "description": "Self-service portal access, personal data view, service requests"
+    }
+  },
+  "roles": {
+    "citizen": {
+      "display_name": "Citizen",
+      "max_sessions": 3,
+      "session_ttl_seconds": 3600,
+      "mfa_required": false,
+      "permissions": {
+        "identity": ["view_own_profile", "update_own_profile", "manage_own_notifications"],
+        "services": ["view_public_services", "submit_service_requests", "view_own_requests"],
+        "transportation": ["view_traffic_status", "view_public_transit_schedule", "report_incident"],
+        "environment": ["view_air_quality", "view_weather_data", "view_environmental_alerts"],
+        "governance": ["view_public_policies", "submit_feedback", "view_own_submissions"],
+        "emergency": ["send_alert", "view_public_safety_info", "access_emergency_contacts"],
+        "data": ["view_own_data", "request_data_deletion", "download_own_data"]
+      },
+      "conditions": {
+        "geo_restriction": "within_city_limits",
+        "rate_limits": { "requests_per_minute": 60, "requests_per_hour": 1000 },
+        "time_restrictions": null
+      }
+    },
+    "operator": {
+      "display_name": "System Operator",
+      "max_sessions": 5,
+      "session_ttl_seconds": 28800,
+      "mfa_required": true,
+      "permissions": {
+        "identity": ["view_any_profile", "manage_user_sessions", "reset_user_credentials"],
+        "infrastructure": ["view_infrastructure_status", "view_network_topology", "acknowledge_alerts", "run_diagnostics", "escalate_issues"],
+        "transportation": ["view_traffic_management", "adjust_signal_timing", "manage_incidents", "view_fleet_status"],
+        "environment": ["view_sensor_data", "calibrate_sensors", "manage_stations"],
+        "governance": ["view_policies", "flag_policy_violations"],
+        "monitoring": ["view_dashboards", "configure_alerts", "view_logs", "view_metrics"],
+        "emergency": ["receive_alerts", "activate_protocols", "coordinate_response"],
+        "agents": ["view_agent_status", "restart_agents", "view_agent_logs"]
+      },
+      "conditions": {
+        "geo_restriction": "within_jurisdiction",
+        "rate_limits": { "requests_per_minute": 300, "requests_per_hour": 5000 },
+        "ip_whitelist": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+        "time_restrictions": null
+      }
+    },
+    "analyst": {
+      "display_name": "Data Analyst",
+      "max_sessions": 3,
+      "session_ttl_seconds": 43200,
+      "mfa_required": true,
+      "permissions": {
+        "data": ["query_all_datasets", "export_data", "create_reports", "create_dashboards", "run_analytics"],
+        "infrastructure": ["view_historical_data", "view_health_trends", "view_capacity_data"],
+        "transportation": ["view_historical_traffic", "analyze_patterns", "view_congestion_reports"],
+        "environment": ["view_historical_quality", "analyze_trends", "generate_reports"],
+        "governance": ["view_policies", "view_audit_logs", "generate_compliance_reports"],
+        "agents": ["view_decision_history", "analyze_agent_performance"]
+      },
+      "conditions": {
+        "read_only": true,
+        "rate_limits": { "requests_per_minute": 120, "requests_per_hour": 3000 },
+        "data_masking": ["pii_fields_masked", "personal_identifiers_hashed"]
+      }
+    },
+    "administrator": {
+      "display_name": "Platform Administrator",
+      "max_sessions": 3,
+      "session_ttl_seconds": 14400,
+      "mfa_required": true,
+      "permissions": {
+        "all": ["full_access"],
+        "system": ["configure_platform", "manage_services", "modify_policies", "manage_secrets", "manage_certificates"],
+        "identity": ["manage_roles", "manage_permissions", "create_users", "delete_users", "impersonate_user"],
+        "infrastructure": ["provision_nodes", "decommission_nodes", "modify_topology", "configure_scaling"],
+        "governance": ["create_policies", "approve_policies", "override_decisions", "manage_jurisdictions"],
+        "security": ["manage_firewall_rules", "configure_encryption", "manage_access_keys", "configure_ids"],
+        "agents": ["deploy_agents", "configure_agent_policies", "approve_agent_actions"],
+        "emergency": ["declare_emergency", "initiate_shutdown", "enable_override", "isolate_sector"],
+        "audit": ["view_all_audit_logs", "export_audit_trail", "configure_audit_rules"]
+      },
+      "conditions": {
+        "mfa_required": true,
+        "approval_required": ["modify_policies", "delete_users", "initiate_shutdown", "enable_override"],
+        "require_justification": true,
+        "rate_limits": { "requests_per_minute": 600, "requests_per_hour": 10000 },
+        "ip_restriction": "management_vpn_required",
+        "session_monitoring": "full_session_recording"
+      }
+    },
+    "emergency_responder": {
+      "display_name": "Emergency Responder",
+      "max_sessions": 2,
+      "session_ttl_seconds": 7200,
+      "mfa_required": true,
+      "permissions": {
+        "emergency": ["declare_state_of_emergency", "activate_emergency_protocols", "override_normal_operations", "isolate_infrastructure", "direct_resource_allocation", "communicate_broadcast"],
+        "infrastructure": ["force_reroute_power", "emergency_throttle", "bypass_safety_limits", "activate_backup_systems"],
+        "transportation": ["override_signals", "reroute_traffic", "close_roads", "direct_emergency_vehicles"],
+        "governance": ["temporary_policy_suspension", "emergency_decree"],
+        "communication": ["broadcast_alerts", "send_directives", "coordinate_agencies"],
+        "agents": ["direct_agent_actions", "suspend_agents", "deploy_emergency_agents"]
+      },
+      "conditions": {
+        "emergency_only": true,
+        "post_action_audit_required": true,
+        "auto_expire_hours": 24,
+        "approval_required": ["override_normal_operations", "bypass_safety_limits"],
+        "geo_restriction": "affected_jurisdiction",
+        "recording": "full_action_recording"
+      }
+    },
+    "system_agent": {
+      "display_name": "AI System Agent",
+      "max_sessions": 50,
+      "session_ttl_seconds": 86400,
+      "service_account": true,
+      "permissions": {
+        "data": ["read_sensor_data", "read_telemetry", "read_policies", "write_decisions"],
+        "actions": ["execute_approved_actions", "adjust_traffic_signals", "optimize_resource_allocation", "send_predictions"],
+        "communication": ["send_messages", "request_human_input", "report_anomalies"],
+        "monitoring": ["read_health_metrics", "write_health_metrics"],
+        "governance": ["read_effective_policies", "propose_policy_changes"],
+        "infrastructure": ["read_node_status", "optimize_within_bounds"],
+        "emergency": ["detect_emergency", "recommend_actions", "autonomous_response_if_authorized"]
+      },
+      "conditions": {
+        "action_scope": "within_jurisdiction",
+        "max_impact_score": 0.7,
+        "require_human_approval_threshold": 0.8,
+        "audit_all_decisions": true,
+        "rate_limits": { "actions_per_minute": 100, "decisions_per_hour": 1000 },
+        "resource_limits": { "max_cpu_allocation": 0.5, "max_memory_allocation": 0.5 },
+        "capability_restrictions": ["no_policy_creation", "no_user_management", "no_system_shutdown", "no_security_config"]
+      }
+    },
+    "auditor": {
+      "display_name": "Compliance Auditor",
+      "max_sessions": 2,
+      "session_ttl_seconds": 43200,
+      "mfa_required": true,
+      "permissions": {
+        "read": ["all_data_read_only"],
+        "audit": ["view_all_audit_trails", "view_compliance_reports", "view_access_logs", "view_decision_logs", "view_policy_changes"],
+        "governance": ["verify_policy_compliance", "run_audit_queries", "export_audit_data"],
+        "security": ["view_security_config", "review_permissions", "review_access_patterns"],
+        "infrastructure": ["view_configuration_history", "view_change_logs", "view_deployment_records"],
+        "agents": ["review_agent_decisions", "audit_agent_behavior", "view_training_data_usage"]
+      },
+      "conditions": {
+        "read_only": true,
+        "cannot_modify": true,
+        "cannot_delete": true,
+        "immutable_log_access": true,
+        "rate_limits": { "requests_per_minute": 200, "requests_per_hour": 5000 },
+        "data_retention": "audit_data_retained_7_years"
+      }
+    }
+  },
+  "permission_matrix": {
+    "infrastructure_management": {
+      "view": ["citizen", "operator", "analyst", "administrator", "emergency_responder", "system_agent", "auditor"],
+      "modify": ["operator", "administrator", "emergency_responder"],
+      "provision": ["administrator"],
+      "decommission": ["administrator"],
+      "override": ["emergency_responder", "administrator"]
+    },
+    "traffic_control": {
+      "view": ["citizen", "operator", "analyst", "administrator", "emergency_responder", "system_agent", "auditor"],
+      "adjust": ["operator", "administrator", "system_agent"],
+      "override": ["emergency_responder", "administrator"],
+      "configure_adaptive": ["operator", "administrator"]
+    },
+    "environmental_monitoring": {
+      "view": ["citizen", "operator", "analyst", "administrator", "emergency_responder", "system_agent", "auditor"],
+      "manage_sensors": ["operator", "administrator"],
+      "calibrate": ["operator", "administrator"],
+      "set_alerts": ["operator", "administrator"]
+    },
+    "policy_management": {
+      "view": ["citizen", "operator", "analyst", "administrator", "emergency_responder", "system_agent", "auditor"],
+      "create": ["administrator"],
+      "approve": ["administrator"],
+      "suspend": ["emergency_responder", "administrator"],
+      "delete": ["administrator"]
+    },
+    "agent_management": {
+      "view": ["operator", "analyst", "administrator", "emergency_responder", "auditor"],
+      "deploy": ["administrator"],
+      "configure": ["administrator"],
+      "suspend": ["emergency_responder", "administrator"],
+      "override_decision": ["emergency_responder", "administrator"],
+      "autonomous_action": ["system_agent"]
+    },
+    "emergency_operations": {
+      "initiate": ["administrator", "emergency_responder"],
+      "execute_protocols": ["emergency_responder", "administrator"],
+      "coordinate": ["operator", "administrator", "emergency_responder"],
+      "receive_alerts": ["citizen", "operator", "emergency_responder"]
+    },
+    "data_access": {
+      "own_data": ["citizen"],
+      "public_data": ["citizen", "operator", "analyst", "administrator", "emergency_responder", "system_agent", "auditor"],
+      "operational_data": ["operator", "analyst", "administrator", "emergency_responder", "system_agent", "auditor"],
+      "sensitive_data": ["administrator", "auditor"],
+      "audit_logs": ["administrator", "auditor"]
+    },
+    "system_configuration": {
+      "view": ["administrator", "auditor"],
+      "modify": ["administrator"],
+      "deploy": ["administrator"]
+    },
+    "user_management": {
+      "self_service": ["citizen"],
+      "manage_operators": ["administrator"],
+      "manage_administrators": ["administrator"],
+      "manage_emergency_responders": ["administrator"]
+    }
+  },
+  "policy_conditions": {
+    "geo_fencing": {
+      "enabled": true,
+      "default_boundary": "municipal_jurisdiction",
+      "emergency_expansion": true
+    },
+    "time_based_access": {
+      "enabled": true,
+      "default_hours": "06:00-22:00",
+      "operator_extended_hours": true,
+      "emergency_24x7": true
+    },
+    "device_trust": {
+      "mfa_required_roles": ["operator", "analyst", "administrator", "emergency_responder", "auditor"],
+      "device_registration_required": ["administrator", "emergency_responder"],
+      "allowed_device_types": ["managed_workstation", "mobile_device_mdm", "secure_terminal"]
+    },
+    "approval_workflows": {
+      "sensitive_actions": {
+        "policy_modification": { "approvers": 2, "approval_roles": ["administrator"], "cooling_period_minutes": 15 },
+        "emergency_declaration": { "approvers": 1, "approval_roles": ["administrator", "emergency_responder"], "cooling_period_minutes": 0 },
+        "user_deletion": { "approvers": 1, "approval_roles": ["administrator"], "cooling_period_minutes": 5 },
+        "infrastructure_shutdown": { "approvers": 2, "approval_roles": ["administrator", "emergency_responder"], "cooling_period_minutes": 10 }
+      }
+    }
+  },
+  "audit_requirements": {
+    "all_access_logged": true,
+    "sensitive_action_logging": "detailed",
+    "log_retention_days": 2555,
+    "immutable_audit_store": true,
+    "real_time_alerting": true,
+    "required_fields": ["actor", "action", "target", "timestamp", "ip_address", "session_id", "geo_location", "outcome"]
+  }
+}

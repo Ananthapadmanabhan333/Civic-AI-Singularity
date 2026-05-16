@@ -1,0 +1,567 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: base
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: base
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+      to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-gateway-ingress
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: edge
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: api-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 80
+          protocol: TCP
+      from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 80
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-control-plane-ingress
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: control-plane
+spec:
+  podSelector:
+    matchLabels:
+      civic-zone: control-plane
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 8443
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api-gateway
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+    - ports:
+        - port: 9090
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-data-plane-ingress
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: data-plane
+spec:
+  podSelector:
+    matchLabels:
+      civic-zone: data-plane
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 8080
+          protocol: TCP
+        - port: 9090
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api-gateway
+        - podSelector:
+            matchLabels:
+              civic-zone: control-plane
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-agent-plane-ingress
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: agent-plane
+spec:
+  podSelector:
+    matchLabels:
+      civic-zone: agent-plane
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 50051
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              civic-zone: control-plane
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api-gateway
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-service-mesh-ingress
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: mesh
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: civic-ai-singularity
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 15021
+          protocol: TCP
+      from:
+        - namespaceSelector: {}
+    - ports:
+        - port: 15020
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: isolate-data-plane-from-control-plane
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: isolation
+    civic-isolation: data-control
+spec:
+  podSelector:
+    matchLabels:
+      civic-zone: data-plane
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 8080
+          protocol: TCP
+      to:
+        - podSelector:
+            matchLabels:
+              civic-zone: control-plane
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 5432
+          protocol: TCP
+      to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: database
+    - ports:
+        - port: 9090
+          protocol: TCP
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+    - ports:
+        - port: 53
+          protocol: UDP
+      to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-citizen-service-ingress
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: public
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: citizen-service
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - port: 443
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api-gateway
+  egress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 5432
+          protocol: TCP
+      to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: database
+    - ports:
+        - port: 443
+          protocol: TCP
+      to:
+        - podSelector:
+            matchLabels:
+              civic-zone: control-plane
+    - ports:
+        - port: 53
+          protocol: UDP
+      to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-emergency-plane-access
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: emergency
+spec:
+  podSelector:
+    matchLabels:
+      civic-zone: emergency-plane
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 8443
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api-gateway
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: emergency-responder
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 8443
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: emergency-services
+  egress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 8443
+          protocol: TCP
+      to:
+        - podSelector:
+            matchLabels:
+              civic-zone: control-plane
+        - podSelector:
+            matchLabels:
+              civic-zone: data-plane
+        - podSelector:
+            matchLabels:
+              civic-zone: agent-plane
+    - ports:
+        - port: 53
+          protocol: UDP
+      to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-monitoring-egress
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: telemetry-exporter
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
+        - port: 4317
+          protocol: TCP
+        - port: 4318
+          protocol: TCP
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+    - ports:
+        - port: 9091
+          protocol: TCP
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+    - ports:
+        - port: 53
+          protocol: UDP
+      to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-metrics-scrape
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: civic-ai-singularity
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 9090
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database-network-policy
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: database
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: database
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 5432
+          protocol: TCP
+        - port: 6379
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              civic-zone: data-plane
+        - podSelector:
+            matchLabels:
+              civic-zone: control-plane
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api-gateway
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: emergency-override-policy
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: emergency-override
+    civic-emergency: override
+spec:
+  podSelector:
+    matchLabels:
+      civic-emergency-active: "true"
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 8443
+          protocol: TCP
+        - port: 50051
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: emergency-responder
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api-gateway
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: emergency-services
+  egress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 8443
+          protocol: TCP
+        - port: 5432
+          protocol: TCP
+        - port: 6379
+          protocol: TCP
+        - port: 50051
+          protocol: TCP
+      to:
+        - podSelector: {}
+        - namespaceSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-cross-namespace-ingress
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: isolation
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: civic-ai-singularity
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: civic-platform
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: emergency-services
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+    - from:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kube-api-access
+  namespace: civic-platform
+  labels:
+    app.kubernetes.io/part-of: civic-ai-singularity
+    civic-security-tier: base
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: civic-ai-singularity
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 6443
+          protocol: TCP
+      to:
+        - ipBlock:
+            cidr: 10.96.0.0/12

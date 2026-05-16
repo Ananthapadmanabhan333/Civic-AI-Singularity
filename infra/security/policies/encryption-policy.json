@@ -1,0 +1,268 @@
+{
+  "policy_name": "CIVIC-AI Singularity Encryption Policy",
+  "policy_version": "1.0.0",
+  "classification": "NATIONAL-CRITICAL",
+  "effective_date": "2026-01-01",
+  "review_interval_days": 90,
+  "data_classification_levels": {
+    "public": {
+      "level": 0,
+      "description": "Non-sensitive data intended for public consumption",
+      "examples": ["weather forecasts", "public transit schedules", "general announcements"],
+      "encryption_required": {
+        "at_rest": false,
+        "in_transit": true
+      },
+      "minimum_tls_version": "1.2"
+    },
+    "internal": {
+      "level": 1,
+      "description": "Operational data not intended for public disclosure",
+      "examples": ["traffic flow statistics", "infrastructure health metrics", "anonymized telemetry"],
+      "encryption_required": {
+        "at_rest": true,
+        "in_transit": true
+      },
+      "minimum_tls_version": "1.3",
+      "at_rest_algorithm": "AES-256-GCM"
+    },
+    "sensitive": {
+      "level": 2,
+      "description": "Data that could cause operational harm if disclosed",
+      "examples": ["infrastructure control parameters", "agent decision logs", "network topology", "policy configurations"],
+      "encryption_required": {
+        "at_rest": true,
+        "in_transit": true
+      },
+      "minimum_tls_version": "1.3",
+      "at_rest_algorithm": "AES-256-GCM",
+      "key_rotation_days": 90,
+      "access_logging": true
+    },
+    "critical": {
+      "level": 3,
+      "description": "Data whose compromise could threaten national operations",
+      "examples": ["encryption keys", "authentication secrets", "emergency override credentials", "citizen PII", "critical infrastructure credentials"],
+      "encryption_required": {
+        "at_rest": true,
+        "in_transit": true
+      },
+      "minimum_tls_version": "1.3",
+      "at_rest_algorithm": "AES-256-GCM",
+      "key_rotation_days": 30,
+      "access_logging": true,
+      "hsm_required": true,
+      "split_knowledge": true,
+      "backup_encryption": "separate_key"
+    }
+  },
+  "key_management": {
+    "provider": "AWS KMS / Azure Key Vault / HashiCorp Vault",
+    "key_hierarchy": {
+      "master_keys": {
+        "type": "AWS KMS Customer Master Key (CMK)",
+        "rotation_period_days": 365,
+        "backup": "cross-region-replication",
+        "hsm_backed": true,
+        "access_restriction": "administrator_only",
+        "audit": "all_access_logged"
+      },
+      "data_encryption_keys": {
+        "type": "AES-256-GCM",
+        "generation": "per-volume / per-object",
+        "wrapping": "envelope_encryption_with_master_key",
+        "rotation_period_days": 90,
+        "storage": "encrypted_with_master_key"
+      },
+      "key_encryption_keys": {
+        "type": "AES-256-GCM",
+        "purpose": "wrap_data_encryption_keys",
+        "rotation_period_days": 180,
+        "storage": "hsm"
+      },
+      "transport_keys": {
+        "type": "ECDHE + AES-256-GCM",
+        "ephemeral": true,
+        "perfect_forward_secrecy": true
+      },
+      "signing_keys": {
+        "type": "ECDSA P-384",
+        "purpose": "audit_log_signing, policy_signing",
+        "rotation_period_days": 180,
+        "storage": "hsm"
+      }
+    },
+    "key_states": ["pre_active", "active", "deactivated", "compromised", "destroyed"],
+    "key_operations": {
+      "generate": { "approval_required": true, "logged": true, "roles": ["administrator"] },
+      "enable": { "approval_required": true, "logged": true, "roles": ["administrator"] },
+      "disable": { "approval_required": true, "logged": true, "roles": ["administrator"] },
+      "rotate": { "automatic": true, "notification_days_before": 14, "logged": true },
+      "destroy": { "approval_required": true, "approvers": 2, "cooling_period_hours": 72, "logged": true, "roles": ["administrator"] },
+      "backup": { "automatic": true, "frequency": "daily", "cross_region": true, "encrypted": true }
+    },
+    "key_storage": {
+      "production": "HSM (FIPS 140-2 Level 3)",
+      "staging": "software-backed (FIPS 140-2 Level 1)",
+      "development": "software-backed"
+    }
+  },
+  "tls_configuration": {
+    "minimum_version": "1.2",
+    "recommended_version": "1.3",
+    "ciphers": {
+      "allowed": [
+        "TLS_AES_256_GCM_SHA384",
+        "TLS_CHACHA20_POLY1305_SHA256",
+        "TLS_AES_128_GCM_SHA256",
+        "ECDHE-ECDSA-AES256-GCM-SHA384",
+        "ECDHE-RSA-AES256-GCM-SHA384"
+      ],
+      "blocked": [
+        "TLS_RSA_WITH_AES_128_CBC_SHA",
+        "TLS_RSA_WITH_AES_256_CBC_SHA",
+        "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+        "TLS_RSA_WITH_3DES_EDE_CBC_SHA",
+        "TLS_RSA_WITH_RC4_128_SHA"
+      ]
+    },
+    "certificate_management": {
+      "provider": "cert-manager (Let's Encrypt / internal CA)",
+      "renewal_period_days": 60,
+      "auto_renewal": true,
+      "internal_ca": {
+        "root_ca": "offline_root",
+        "intermediate_ca": "online",
+        "key_algorithm": "ECDSA P-384",
+        "validity_days": 3650
+      },
+      "mutual_tls": {
+        "service_mesh": true,
+        "agent_communication": true,
+        "database_connections": true
+      }
+    },
+    "hsts": {
+      "enabled": true,
+      "max_age_seconds": 31536000,
+      "include_subdomains": true,
+      "preload": true
+    }
+  },
+  "data_encryption_at_rest": {
+    "storage_layers": {
+      "database": {
+        "engine": "TimescaleDB / PostgreSQL",
+        "encryption": "TDE (Transparent Data Encryption)",
+        "algorithm": "AES-256-GCM",
+        "key_management": "envelope_encryption"
+      },
+      "object_storage": {
+        "provider": "S3-compatible (MinIO)",
+        "encryption": "SSE-S3 with KMS",
+        "algorithm": "AES-256",
+        "bucket_level_key": true
+      },
+      "message_queue": {
+        "provider": "Kafka",
+        "encryption": "TLS + at-rest encryption",
+        "algorithm": "AES-256-GCM"
+      },
+      "cache": {
+        "provider": "Redis",
+        "encryption": "AES-256-GCM (Redis Enterprise)",
+        "in_transit_mtls": true
+      },
+      "volume_storage": {
+        "provider": "Kubernetes PVC",
+        "encryption": "CSI volume encryption",
+        "algorithm": "AES-256-XTS"
+      }
+    },
+    "backup_encryption": {
+      "enabled": true,
+      "algorithm": "AES-256-GCM",
+      "separate_key_ring": true,
+      "cross_region_backup_encrypted": true
+    }
+  },
+  "data_encryption_in_transit": {
+    "network_layers": {
+      "service_mesh": {
+        "provider": "Istio",
+        "mtls_mode": "STRICT",
+        "auto_mtls": true
+      },
+      "api_gateway": {
+        "tls_termination": true,
+        "minimum_tls": "1.3",
+        "client_certificate_optional": false
+      },
+      "inter_service": {
+        "mtls_required": true,
+        "service_account_based": true
+      },
+      "database_connections": {
+        "tls_required": true,
+        "ssl_mode": "verify-ca",
+        "client_certificates": true
+      },
+      "external_integrations": {
+        "tls_required": true,
+        "certificate_pinning": true
+      },
+      "edge_computing": {
+        "tls_required": true,
+        "wireguard_tunnel": "optional"
+      }
+    },
+    "protocols": {
+      "http": { "redirect_to_https": true, "hsts": true },
+      "grpc": { "tls_required": true },
+      "websocket": { "wss_required": true },
+      "mqtt": { "tls_required": true }
+    }
+  },
+  "audit_requirements": {
+    "encryption_operations_logged": true,
+    "key_access_logged": true,
+    "tls_certificate_changes_logged": true,
+    "encryption_config_changes_logged": true,
+    "audit_log_protection": {
+      "encryption": "AES-256-GCM",
+      "signing": "ECDSA P-384",
+      "immutable": true,
+      "realtime_alert_on_tamper": true
+    },
+    "compliance_reports": {
+      "frequency": "monthly",
+      "retention_years": 7,
+      "auto_generated": true
+    },
+    "key_usage_monitoring": {
+      "anomaly_detection": true,
+      "threshold_alerts": true,
+      "usage_trending": true
+    }
+  },
+  "incident_response": {
+    "key_compromise": {
+      "immediate_key_disable": true,
+      "key_rotation": true,
+      "data_re_encryption": true,
+      "notification_within_hours": 1,
+      "forensic_investigation": true
+    },
+    "certificate_compromise": {
+      "immediate_revocation": true,
+      "certificate_reissue": true,
+      "client_trust_store_update": true
+    },
+    "encryption_failure": {
+      "fallback_to_queue": true,
+      "alert_priority": "critical",
+      "auto_recovery_attempts": 3
+    }
+  }
+}

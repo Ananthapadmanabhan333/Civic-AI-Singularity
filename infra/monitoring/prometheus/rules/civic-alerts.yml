@@ -1,0 +1,237 @@
+groups:
+  - name: civic-platform-alerts
+    interval: 30s
+    rules:
+
+      # ── Service Availability ──────────────────────────────────
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+          alert_type: availability
+        annotations:
+          summary: "Service {{ $labels.job }} is down"
+          description: "{{ $labels.job }} has been unreachable for more than 1 minute."
+          action: "Investigate immediately. Check pod status, resource constraints, and recent deployments."
+
+      - alert: ServiceCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total[15m]) > 1
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+          alert_type: availability
+        annotations:
+          summary: "Service {{ $labels.container }} is crash looping"
+          description: "Container {{ $labels.container }} in pod {{ $labels.pod }} has restarted multiple times."
+          action: "Check logs and resource limits for {{ $labels.container }}."
+
+      - alert: PodPending
+        expr: kube_pod_status_phase{phase="Pending"} > 0
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+          alert_type: availability
+        annotations:
+          summary: "Pod {{ $labels.pod }} is in Pending state"
+          description: "Pod {{ $labels.pod }} has been pending for more than 10 minutes."
+          action: "Check node capacity, PVC status, and resource requests."
+
+      - alert: PodNotReady
+        expr: kube_pod_status_ready{condition="false"} == 1
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+          alert_type: availability
+        annotations:
+          summary: "Pod {{ $labels.pod }} is not ready"
+          description: "Pod {{ $labels.pod }} has been not ready for more than 15 minutes."
+
+      # ── High Error Rate ──────────────────────────────────────
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m])) 
+          / 
+          sum(rate(http_requests_total[5m])) * 100 > 5
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+          alert_type: error_rate
+        annotations:
+          summary: "High HTTP error rate ({{ $value | humanizePercentage }})"
+          description: "Error rate on {{ $labels.service }} is above 5% threshold."
+          action: "Check recent deployments, upstream dependencies, and error logs."
+
+      - alert: CriticalErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m])) 
+          / 
+          sum(rate(http_requests_total[5m])) * 100 > 15
+        for: 3m
+        labels:
+          severity: critical
+          team: platform
+          alert_type: error_rate
+        annotations:
+          summary: "Critical HTTP error rate ({{ $value | humanizePercentage }})"
+          description: "Error rate on {{ $labels.service }} is above 15% threshold."
+
+      # ── Latency ──────────────────────────────────────────────
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 2
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+          alert_type: latency
+        annotations:
+          summary: "High p95 latency on {{ $labels.service }}"
+          description: "p95 latency on {{ $labels.service }} is {{ $value }}s (threshold: 2s)."
+          action: "Check query performance, upstream dependencies, and resource utilization."
+
+      - alert: CriticalLatency
+        expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 5
+        for: 3m
+        labels:
+          severity: critical
+          team: platform
+          alert_type: latency
+        annotations:
+          summary: "Critical p99 latency on {{ $labels.service }}"
+          description: "p99 latency on {{ $labels.service }} is {{ $value }}s (threshold: 5s)."
+
+      # ── Infrastructure Degraded ──────────────────────────────
+      - alert: InfrastructureDegraded
+        expr: |
+          node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} * 100 < 10
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+          alert_type: infrastructure
+        annotations:
+          summary: "Node {{ $labels.node }} disk space critically low"
+          description: "Node {{ $labels.node }} has {{ $value | humanizePercentage }} disk space remaining."
+          action: "Investigate disk usage. Clean up logs, images, and temp data."
+
+      - alert: MemoryPressure
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes * 100 < 10
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+          alert_type: infrastructure
+        annotations:
+          summary: "Node {{ $labels.node }} memory critically low"
+          description: "Node {{ $labels.node }} has {{ $value | humanizePercentage }} available memory."
+
+      - alert: CPUThrottling
+        expr: rate(container_cpu_cfs_throttled_seconds_total[5m]) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+          alert_type: infrastructure
+        annotations:
+          summary: "Container {{ $labels.container }} is being CPU throttled"
+          description: "Container {{ $labels.container }} is experiencing CPU throttling."
+
+      - alert: PersistentVolumeFillingUp
+        expr: kubelet_volume_stats_available_bytes{namespace="civic-platform"} / kubelet_volume_stats_capacity_bytes{namespace="civic-platform"} * 100 < 15
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+          alert_type: infrastructure
+        annotations:
+          summary: "PVC {{ $labels.persistentvolumeclaim }} is filling up"
+          description: "PVC {{ $labels.persistentvolumeclaim }} has {{ $value | humanizePercentage }} free."
+
+      # ── Anomaly Detection ────────────────────────────────────
+      - alert: AnomalyDetected
+        expr: anomaly_score > 0.8
+        for: 2m
+        labels:
+          severity: info
+          team: data-science
+          alert_type: anomaly
+        annotations:
+          summary: "Anomaly detected in {{ $labels.metric }}"
+          description: "Anomaly score of {{ $value }} detected for {{ $labels.metric }} in service {{ $labels.service }}."
+          action: "Review anomaly dashboard. Check if this correlates with known events."
+
+      # ── Emergency Events ─────────────────────────────────────
+      - alert: EmergencyEvent
+        expr: emergency_event_total > 0
+        for: 0s
+        labels:
+          severity: critical
+          team: emergency-response
+          alert_type: emergency
+        annotations:
+          summary: "Emergency event: {{ $labels.event_type }}"
+          description: "Emergency event detected: {{ $labels.event_type }} at {{ $labels.location }}. Severity: {{ $labels.severity }}."
+          action: "Activate emergency response protocol. Notify emergency response team immediately."
+
+      - alert: CriticalSensorReading
+        expr: sensor_reading{status="critical"} > 0
+        for: 1m
+        labels:
+          severity: critical
+          team: iot
+          alert_type: emergency
+        annotations:
+          summary: "Critical sensor reading from {{ $labels.sensor_id }}"
+          description: "{{ $labels.sensor_type }} reading at {{ $labels.location }} is critical: {{ $value }}."
+
+      # ── Data Pipeline ────────────────────────────────────────
+      - alert: KafkaConsumerLag
+        expr: kafka_consumer_lag > 10000
+        for: 5m
+        labels:
+          severity: warning
+          team: data
+          alert_type: data_pipeline
+        annotations:
+          summary: "Kafka consumer lag on {{ $labels.consumer_group }}"
+          description: "Consumer group {{ $labels.consumer_group }} lag is {{ $value }} messages."
+
+      - alert: KafkaOfflinePartitions
+        expr: kafka_topic_partition_under_replicated_partitions > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: data
+          alert_type: data_pipeline
+        annotations:
+          summary: "Kafka under-replicated partitions"
+          description: "Topic {{ $labels.topic }} has {{ $value }} under-replicated partitions."
+
+      # ── AI/ML ────────────────────────────────────────────────
+      - alert: ModelDriftDetected
+        expr: model_drift_score > 0.3
+        for: 15m
+        labels:
+          severity: warning
+          team: data-science
+          alert_type: ml
+        annotations:
+          summary: "Model drift detected for {{ $labels.model_name }}"
+          description: "Model drift score {{ $value }} for {{ $labels.model_name }} (threshold: 0.3)."
+          action: "Trigger model retraining pipeline. Review data distribution changes."
+
+      - alert: PredictionAccuracyDegraded
+        expr: prediction_accuracy < 0.7
+        for: 30m
+        labels:
+          severity: warning
+          team: data-science
+          alert_type: ml
+        annotations:
+          summary: "Prediction accuracy degraded for {{ $labels.model_name }}"
+          description: "Accuracy {{ $value | humanizePercentage }} for {{ $labels.model_name }} (threshold: 70%)."

@@ -1,0 +1,314 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: civicacr.azurecr.io
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  # ── Deploy to Dev ──────────────────────────────────────────
+  deploy-dev:
+    name: Deploy to Development
+    runs-on: ubuntu-latest
+    environment:
+      name: development
+      url: https://dev.civic-ai.io
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID_DEV }}
+
+      - name: Set AKS Context
+        run: az aks get-credentials --resource-group rg-civic-platform-dev --name aks-civic-dev --admin
+
+      - name: Update Kubernetes Manifests
+        run: |
+          for dir in infra/kubernetes/deployments/; do
+            for file in "$dir"*.yaml; do
+              if [ -f "$file" ]; then
+                sed -i "s|image:.*|image: ${{ env.REGISTRY }}/$(basename $file .yaml):${{ env.IMAGE_TAG }}|g" "$file" 2>/dev/null || true
+              fi
+            done
+          done
+
+      - name: Deploy to Dev
+        run: |
+          kubectl apply -f infra/kubernetes/namespaces/
+          kubectl apply -f infra/kubernetes/configmaps/
+          kubectl apply -f infra/kubernetes/deployments/
+          kubectl apply -f infra/kubernetes/services/
+          kubectl apply -f infra/kubernetes/hpa.yaml
+        timeout-minutes: 10
+
+      - name: Verify Deployment
+        run: |
+          kubectl rollout status deployment -n civic-platform --all --timeout=5m
+          kubectl get pods -n civic-platform -o wide
+
+  # ── Integration Tests ──────────────────────────────────────
+  integration-tests:
+    name: Run Integration Tests
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    environment: development
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID_DEV }}
+
+      - name: Set AKS Context
+        run: az aks get-credentials --resource-group rg-civic-platform-dev --name aks-civic-dev --admin
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Integration Tests
+        run: |
+          pip install pytest requests httpx
+          pytest tests/integration/ \
+            --base-url https://dev.civic-ai.io \
+            --junitxml=integration-results.xml \
+            -v
+
+      - name: Upload Test Results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-results
+          path: integration-results.xml
+
+  # ── Deploy to Staging ──────────────────────────────────────
+  deploy-staging:
+    name: Deploy to Staging
+    needs: integration-tests
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging.civic-ai.io
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_STAGING }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID_STAGING }}
+
+      - name: Set AKS Context
+        run: az aks get-credentials --resource-group rg-civic-platform-staging --name aks-civic-staging --admin
+
+      - name: Update Kubernetes Manifests
+        run: |
+          for dir in infra/kubernetes/deployments/; do
+            for file in "$dir"*.yaml; do
+              if [ -f "$file" ]; then
+                sed -i "s|image:.*|image: ${{ env.REGISTRY }}/$(basename $file .yaml):${{ env.IMAGE_TAG }}|g" "$file" 2>/dev/null || true
+              fi
+            done
+          done
+
+      - name: Deploy to Staging
+        run: |
+          kubectl apply -f infra/kubernetes/namespaces/
+          kubectl apply -f infra/kubernetes/configmaps/
+          kubectl apply -f infra/kubernetes/deployments/
+          kubectl apply -f infra/kubernetes/services/
+          kubectl apply -f infra/kubernetes/hpa.yaml
+        timeout-minutes: 10
+
+      - name: Verify Deployment
+        run: |
+          kubectl rollout status deployment -n civic-platform --all --timeout=5m
+          kubectl get pods -n civic-platform -o wide
+
+  # ── Smoke Tests ────────────────────────────────────────────
+  smoke-tests:
+    name: Run Smoke Tests
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Smoke Tests
+        run: |
+          pip install requests
+          python tests/smoke/smoke_test.py \
+            --base-url https://staging.civic-ai.io \
+            --services api-gateway,infrastructure-service,transportation-service,environment-service,governance-service,analytics-service,emergency-service
+
+      - name: Run Health Checks
+        run: |
+          services="api-gateway:8000 infrastructure-service:8001 transportation-service:8002 environment-service:8003 governance-service:8004 analytics-service:8005 digital-twin-service:8006 emergency-service:8007 cognition-service:8010 agent-service:8011 prediction-service:8012 rl-service:8013 iot-ingestion:8020 edge-runtime:8021"
+          for service in $services; do
+            name="${service%%:*}"
+            port="${service##*:}"
+            echo "Checking $name..."
+            for i in 1 2 3 4 5; do
+              if curl -sf "http://$name/health" > /dev/null 2>&1; then
+                echo "  $name is healthy"
+                break
+              fi
+              sleep 5
+            done
+          done
+
+  # ── Approve Gate for Production ────────────────────────────
+  approve-production:
+    name: Approve Production Deployment
+    needs: smoke-tests
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - name: Approval Gate
+        run: |
+          echo "Deployment to production requires manual approval."
+          echo "Review the staging deployment status and test results."
+          echo "Approval via GitHub Environments is required."
+      - name: Notify Approvers
+        uses: toko-bifrost/ms-teams-deploy-card@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          webhook-uri: ${{ secrets.MS_TEAMS_WEBHOOK_PROD }}
+          card-layout-exit: cozy
+          custom-facts: |
+            - name: Action Required
+              value: Approve production deployment
+            - name: Commit
+              value: ${{ github.sha }}
+            - name: Staging Status
+              value: ${{ needs.smoke-tests.result }}
+
+  # ── Deploy to Production ───────────────────────────────────
+  deploy-production:
+    name: Deploy to Production
+    needs: approve-production
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://civic-ai.io
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_PROD }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID_PROD }}
+
+      - name: Set AKS Context
+        run: az aks get-credentials --resource-group rg-civic-platform-prod --name aks-civic-prod --admin
+
+      - name: Update Kubernetes Manifests
+        run: |
+          for dir in infra/kubernetes/deployments/; do
+            for file in "$dir"*.yaml; do
+              if [ -f "$file" ]; then
+                sed -i "s|image:.*|image: ${{ env.REGISTRY }}/$(basename $file .yaml):${{ env.IMAGE_TAG }}|g" "$file" 2>/dev/null || true
+              fi
+            done
+          done
+
+      - name: Deploy to Production (Rolling Update)
+        run: |
+          kubectl apply -f infra/kubernetes/namespaces/
+          kubectl apply -f infra/kubernetes/configmaps/
+          kubectl apply -f infra/kubernetes/deployments/
+          kubectl apply -f infra/kubernetes/services/
+          kubectl apply -f infra/kubernetes/hpa.yaml
+        timeout-minutes: 15
+
+      - name: Verify Deployment
+        run: |
+          kubectl rollout status deployment -n civic-platform --all --timeout=10m
+          kubectl get pods -n civic-platform -o wide
+
+      - name: Enable Monitoring Alerts
+        run: |
+          kubectl apply -f infra/monitoring/prometheus/rules/
+          kubectl apply -f infra/monitoring/prometheus/prometheus.yml || true
+
+  # ── Post-Deployment Validation ─────────────────────────────
+  post-deploy-validation:
+    name: Post-Deployment Validation
+    needs: deploy-production
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Post-Deployment Tests
+        run: |
+          pip install requests pytest
+          pytest tests/post-deployment/ \
+            --base-url https://civic-ai.io \
+            --junitxml=post-deploy-results.xml \
+            -v
+
+      - name: Check Prometheus Targets
+        run: |
+          curl -sf "http://prometheus:9090/api/v1/targets" | python -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          targets = data['data']['activeTargets']
+          up_count = sum(1 for t in targets if t['health'] == 'up')
+          total_count = len(targets)
+          print(f'Prometheus targets: {up_count}/{total_count} up')
+          if up_count < total_count * 0.9:
+              print('WARNING: Less than 90% of targets are healthy')
+              sys.exit(1)
+          print('All targets are healthy')
+          "
+
+      - name: Verify Grafana
+        run: |
+          curl -sf "http://grafana:3000/api/health" || echo "Grafana health check failed"
+
+      - name: Notify Deployment Success
+        uses: toko-bifrost/ms-teams-deploy-card@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          webhook-uri: ${{ secrets.MS_TEAMS_WEBHOOK_PROD }}
+          card-layout-exit: cozy
+          custom-facts: |
+            - name: Environment
+              value: Production
+            - name: Version
+              value: ${{ github.sha }}
+            - name: Status
+              value: Deployed Successfully

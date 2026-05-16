@@ -1,0 +1,372 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "infra/**"
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "20"
+  PNPM_VERSION: "9"
+  PYTHON_VERSION: "3.12"
+  REGISTRY: civicacr.azurecr.io
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  # ── Lint and TypeCheck ──────────────────────────────────────
+  lint:
+    name: Lint and TypeCheck
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package:
+          - api-gateway
+          - web
+          - infrastructure-service
+          - transportation-service
+          - environment-service
+          - governance-service
+          - analytics-service
+          - digital-twin-service
+          - emergency-service
+          - cognition-service
+          - agent-service
+          - prediction-service
+          - rl-service
+          - iot-ingestion
+          - edge-runtime
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        if: matrix.package == 'web'
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        if: matrix.package == 'web'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Setup Python
+        if: matrix.package != 'web'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies (Node)
+        if: matrix.package == 'web'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install dependencies (Python)
+        if: matrix.package != 'web'
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff mypy pytest
+          if [ -f packages/${{ matrix.package }}/requirements.txt ]; then
+            pip install -r packages/${{ matrix.package }}/requirements.txt
+          fi
+
+      - name: Lint (Node)
+        if: matrix.package == 'web'
+        run: pnpm --filter web lint
+
+      - name: Lint (Python)
+        if: matrix.package != 'web'
+        run: ruff check packages/${{ matrix.package }}
+
+      - name: TypeCheck (Node)
+        if: matrix.package == 'web'
+        run: pnpm --filter web typecheck
+
+      - name: TypeCheck (Python)
+        if: matrix.package != 'web'
+        run: mypy packages/${{ matrix.package }} --ignore-missing-imports || true
+
+  # ── Tests ───────────────────────────────────────────────────
+  test:
+    name: Run Tests
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package:
+          - api-gateway
+          - web
+          - infrastructure-service
+          - transportation-service
+          - environment-service
+          - governance-service
+          - analytics-service
+          - digital-twin-service
+          - emergency-service
+          - cognition-service
+          - agent-service
+          - prediction-service
+          - rl-service
+          - iot-ingestion
+          - edge-runtime
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        if: matrix.package == 'web'
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        if: matrix.package == 'web'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Setup Python
+        if: matrix.package != 'web'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies (Node)
+        if: matrix.package == 'web'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install dependencies (Python)
+        if: matrix.package != 'web'
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pytest-cov pytest-asyncio
+          if [ -f packages/${{ matrix.package }}/requirements.txt ]; then
+            pip install -r packages/${{ matrix.package }}/requirements.txt
+          fi
+
+      - name: Run tests (Node)
+        if: matrix.package == 'web'
+        run: pnpm --filter web test -- --coverage
+
+      - name: Run tests (Python)
+        if: matrix.package != 'web'
+        run: |
+          pytest packages/${{ matrix.package }}/tests \
+            --cov=packages/${{ matrix.package }} \
+            --cov-report=xml \
+            --cov-report=term
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./coverage.xml
+          flags: ${{ matrix.package }}
+
+  # ── Build Docker Images ─────────────────────────────────────
+  build:
+    name: Build Docker Images
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - api-gateway
+          - web
+          - infrastructure-service
+          - transportation-service
+          - environment-service
+          - governance-service
+          - analytics-service
+          - digital-twin-service
+          - emergency-service
+          - cognition-service
+          - agent-service
+          - prediction-service
+          - rl-service
+          - iot-ingestion
+          - edge-runtime
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to ACR
+        run: az acr login --name ${{ env.REGISTRY }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Determine Dockerfile
+        id: dockerfile
+        run: |
+          if [ "${{ matrix.service }}" == "web" ]; then
+            echo "file=infra/docker/Dockerfile.web" >> $GITHUB_OUTPUT
+          elif [ "${{ matrix.service }}" == "api-gateway" ]; then
+            echo "file=infra/docker/Dockerfile.api-gateway" >> $GITHUB_OUTPUT
+          else
+            echo "file=infra/docker/Dockerfile.service" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build and Push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ steps.dockerfile.outputs.file }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ matrix.service }}:${{ env.IMAGE_TAG }}
+            ${{ env.REGISTRY }}/${{ matrix.service }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            SERVICE_PORT=${{ matrix.service == 'api-gateway' && '8000' || matrix.service == 'web' && '3000' || '8001' }}
+
+  # ── Security Scan ───────────────────────────────────────────
+  security-scan:
+    name: Security Scan
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - api-gateway
+          - web
+          - infrastructure-service
+          - transportation-service
+          - environment-service
+          - governance-service
+          - analytics-service
+          - digital-twin-service
+          - emergency-service
+          - cognition-service
+          - agent-service
+          - prediction-service
+          - rl-service
+          - iot-ingestion
+          - edge-runtime
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ matrix.service }}:${{ env.IMAGE_TAG }}
+          format: sarif
+          output: trivy-results-${{ matrix.service }}.sarif
+          severity: CRITICAL,HIGH
+          exit-code: 1
+          ignore-unfixed: true
+          vuln-type: os,library
+
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-results-${{ matrix.service }}.sarif
+
+      - name: Run Dockle container linter
+        uses: goodwithtech/dockle-action@main
+        with:
+          image: ${{ env.REGISTRY }}/${{ matrix.service }}:${{ env.IMAGE_TAG }}
+          format: sarif
+          exit-code: 0
+          exit-level: WARN
+
+  # ── Dependency Check ────────────────────────────────────────
+  dependencies:
+    name: Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit dependencies
+        run: pnpm audit --audit-level=high
+
+      - name: Check for outdated packages
+        run: pnpm outdated || true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Check Python dependencies
+        run: |
+          pip install pip-audit
+          for dir in packages/*/; do
+            if [ -f "$dir/requirements.txt" ]; then
+              echo "Auditing $dir"
+              pip-audit -r "$dir/requirements.txt" || true
+            fi
+          done
+
+  # ── Infrastructure Validation ───────────────────────────────
+  infra-validation:
+    name: Infrastructure Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.8.0
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive infra/terraform/
+
+      - name: Terraform Init
+        run: terraform init -backend=false
+        working-directory: infra/terraform/environments/dev
+
+      - name: Terraform Validate
+        run: terraform validate
+        working-directory: infra/terraform/environments/dev
+
+  # ── Notify ──────────────────────────────────────────────────
+  notify:
+    name: Notify Completion
+    needs: [security-scan, infra-validation]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Teams
+        uses: toko-bifrost/ms-teams-deploy-card@v2
+        if: failure()
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          webhook-uri: ${{ secrets.MS_TEAMS_WEBHOOK }}
+          card-layout-exit: cozy
+          custom-facts: |
+            - name: Workflow
+              value: CI Pipeline
+            - name: Status
+              value: ${{ job.status }}

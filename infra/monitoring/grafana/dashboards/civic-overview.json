@@ -1,0 +1,300 @@
+{
+  "title": "CIVIC-AI Platform Overview",
+  "uid": "civic-platform-overview",
+  "description": "High-level overview dashboard for the CIVIC-AI Singularity platform showing infrastructure health, societal metrics, agent status, and system performance.",
+  "tags": ["civic", "platform", "overview"],
+  "timezone": "browser",
+  "panels": [
+    {
+      "title": "Infrastructure Health by Sector",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 4, "x": 0, "y": 0},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "avg(infrastructure_health_score) by (sector)",
+          "legendFormat": "{{ sector }}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "red", "value": null},
+              {"color": "orange", "value": 70},
+              {"color": "yellow", "value": 85},
+              {"color": "green", "value": 95}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "title": "Societal Health Score",
+      "type": "gauge",
+      "gridPos": {"h": 8, "w": 4, "x": 4, "y": 0},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "societal_health_score",
+          "legendFormat": "Overall Score"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "red", "value": null},
+              {"color": "orange", "value": 40},
+              {"color": "yellow", "value": 60},
+              {"color": "green", "value": 80}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "title": "Active Alerts",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 4, "x": 8, "y": 0},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "sum(ALERTS{alertstate=\"firing\"}) by (severity)",
+          "legendFormat": "{{ severity }}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 1},
+              {"color": "red", "value": 5}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "title": "Agent Status",
+      "type": "table",
+      "gridPos": {"h": 8, "w": 4, "x": 12, "y": 0},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "agent_status{agent_type=~\"maintenance|inspection|emergency|traffic|environment\"}",
+          "format": "table",
+          "legendFormat": "{{ agent_id }}"
+        }
+      ],
+      "transformations": [
+        {"id": "organize", "options": {"excludeByName": {}, "indexByName": {}, "renameByName": {"agent_id": "Agent ID", "agent_type": "Type", "agent_status": "Status", "Value": "Active Tasks"}}}
+      ]
+    },
+    {
+      "title": "Traffic Congestion Index",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 0},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "traffic_congestion_index{zone=~\"$zone\"}",
+          "legendFormat": "{{ zone }}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 50},
+              {"color": "red", "value": 80}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "title": "Environmental Metrics",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 8},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "avg(air_quality_index) by (zone)",
+          "legendFormat": "Air Quality - {{ zone }}"
+        },
+        {
+          "expr": "avg(noise_level_db) by (zone)",
+          "legendFormat": "Noise Level - {{ zone }}"
+        },
+        {
+          "expr": "avg(uv_index) by (zone)",
+          "legendFormat": "UV Index - {{ zone }}"
+        }
+      ]
+    },
+    {
+      "title": "Service Response Times (p95)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 8},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service))",
+          "legendFormat": "{{ service }}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      }
+    },
+    {
+      "title": "Emergency Events",
+      "type": "stat",
+      "gridPos": {"h": 4, "w": 4, "x": 16, "y": 8},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "sum(increase(emergency_event_total[24h]))",
+          "legendFormat": "Last 24h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 5},
+              {"color": "red", "value": 20}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "title": "Digital Twin Sync Status",
+      "type": "stat",
+      "gridPos": {"h": 4, "w": 4, "x": 16, "y": 12},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "digital_twin_sync_lag_seconds",
+          "legendFormat": "Sync Lag"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 60},
+              {"color": "red", "value": 300}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "title": "Kafka Lag by Consumer Group",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 16},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "kafka_consumer_lag",
+          "legendFormat": "{{ consumer_group }} - {{ topic }}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    },
+    {
+      "title": "AI Model Performance",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 16},
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "prediction_accuracy",
+          "legendFormat": "{{ model_name }}"
+        },
+        {
+          "expr": "model_drift_score",
+          "legendFormat": "Drift - {{ model_name }}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        }
+      }
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "zone",
+        "type": "query",
+        "datasource": "Prometheus",
+        "query": "label_values(traffic_congestion_index, zone)",
+        "includeAll": true,
+        "multi": true
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "name": "Deployments",
+        "type": "dashboard",
+        "builtIn": 1,
+        "datasource": "-- Grafana --",
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(255, 96, 96, 1)",
+        "tags": ["deployment"]
+      }
+    ]
+  },
+  "links": [
+    {"title": "Infrastructure Details", "url": "/d/civic-infra", "type": "dashboards"},
+    {"title": "Service Dashboard", "url": "/d/civic-services", "type": "dashboards"},
+    {"title": "AI/ML Dashboard", "url": "/d/civic-ai", "type": "dashboards"}
+  ],
+  "refresh": "30s",
+  "schemaVersion": 38,
+  "version": 1
+}

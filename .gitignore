@@ -1,0 +1,65 @@
+# CIVIC-AI SINGULARITY - Root .gitignore
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+*.egg-info/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg
+.venv/
+venv/
+
+# Environment
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+*.cert
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+crash.log
+
+# Kubernetes
+kubeconfig*
+*.kubeconfig
+
+# Docker
+.docker/
+
+# Monitoring data
+infra/monitoring/grafana/data/
+infra/monitoring/prometheus/data/
+
+# Test artifacts
+.coverage
+htmlcov/
+.pytest_cache/
+junit/

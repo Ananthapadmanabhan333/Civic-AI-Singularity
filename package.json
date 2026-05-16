@@ -1,0 +1,39 @@
+{
+  "name": "@civic-ai/singularity",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CIVIC-AI SINGULARITY - Autonomous National Infrastructure & Smart Civilization Intelligence Platform",
+  "workspaces": [
+    "packages/*",
+    "packages/services/*",
+    "packages/ai/*",
+    "packages/iot/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "clean": "turbo run clean",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "typecheck": "turbo run typecheck",
+    "docker:build": "docker compose -f infra/docker/docker-compose.yml build",
+    "docker:up": "docker compose -f infra/docker/docker-compose.yml up -d",
+    "infra:dev": "cd infra/terraform/environments/dev && terraform apply",
+    "infra:prod": "cd infra/terraform/environments/prod && terraform apply",
+    "k8s:deploy": "kubectl apply -f infra/kubernetes/namespaces/ && kubectl apply -f infra/kubernetes/configmaps/ && kubectl apply -f infra/kubernetes/deployments/ && kubectl apply -f infra/kubernetes/services/"
+  },
+  "devDependencies": {
+    "turbo": "^2.0.0",
+    "prettier": "^3.2.0",
+    "typescript": "^5.4.0",
+    "@types/node": "^20.11.0",
+    "@types/react": "^18.2.0",
+    "eslint": "^8.56.0"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=8.0.0"
+  },
+  "packageManager": "pnpm@9.0.0"
+}
