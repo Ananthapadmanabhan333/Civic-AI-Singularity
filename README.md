@@ -160,6 +160,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ---
 
 <p align="center">
-  <b>Built with ❤️ by the Civic-AI Singularity Team</b><br>
+  <b>Built by Ananthapadmanabhan</b><br>
   <i>"Orchestrating the Intelligence of Civilizations"</i>
 </p>
